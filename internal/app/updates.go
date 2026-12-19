@@ -37,7 +37,7 @@ func (a *app) useUpdater() {
 			a.applyAppFont(c)
 			a.applyAppFontScale(c)
 			t := *c.Theme()
-			p := a.paintTheme(&t)
+			p := a.paintThemeFor(c, &t)
 			a.applyAbilitiesFont(c, &t)
 			c.SetTheme(&t)
 			c.Root().Background(p.BG)

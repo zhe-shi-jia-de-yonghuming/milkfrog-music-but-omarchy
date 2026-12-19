@@ -7,6 +7,7 @@ import (
 
 	"milkfrog-music/internal/skin"
 	_ "milkfrog-music/internal/skin/milk"
+	_ "milkfrog-music/internal/skin/omarchy"
 )
 
 // An unknown skin, and the values older settings hold, read as native so a

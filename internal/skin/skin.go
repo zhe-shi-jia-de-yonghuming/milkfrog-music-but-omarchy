@@ -256,7 +256,11 @@ func (p Tokens) SurfaceAt(level int) ui.Color {
 // Apply paints every colour of t from the tokens.
 func (p Tokens) Apply(t *ui.Theme) {
 	p = p.Resolve()
-	t.Background, t.Surface, t.Text, t.TextMuted = p.BG, p.Sidebar, p.Text, p.Muted
+	if p.Sidebar.A < 255 && p.Sheet.A > p.Sidebar.A {
+		t.Background, t.Surface, t.Text, t.TextMuted = p.BG, p.Sheet, p.Text, p.Muted
+	} else {
+		t.Background, t.Surface, t.Text, t.TextMuted = p.BG, p.Sidebar, p.Text, p.Muted
+	}
 	t.SurfaceHover, t.SurfacePressed, t.Border = p.Hover, p.Press, p.Hairline
 	t.Accent, t.AccentText = p.Accent, p.OnAccent
 	t.AccentHover, t.AccentPressed, t.InactiveAccent = p.Accent, p.Accent, p.Accent
@@ -362,8 +366,16 @@ type Skin struct {
 	Shell Shell
 	// Capabilities is what the skin can use and the fallbacks it declares.
 	Capabilities Capabilities
-	Light        Tokens
-	Dark         Tokens
+	// WantsTransparentWindow asks the host window to enable an alpha channel
+	// on platforms that support per-pixel window transparency, so translucent
+	// surfaces (BG/Sidebar with alpha < 255) let the desktop compositor blur
+	// behind the window.
+	WantsTransparentWindow bool
+	// ResolveTokens, when non-nil, supplies live tokens (for example from a
+	// desktop theme file) instead of the static Light/Dark snapshots.
+	ResolveTokens func(*ui.Theme) Tokens
+	Light         Tokens
+	Dark          Tokens
 }
 
 // PaintsSurfaces reports whether the skin paints its own surfaces rather
@@ -405,6 +417,9 @@ func (s Skin) Abilities(p PlatformCapabilities) Abilities {
 
 // Tokens returns the skin's colours for an appearance.
 func (s Skin) Tokens(t *ui.Theme) Tokens {
+	if s.ResolveTokens != nil {
+		return s.ResolveTokens(t).Resolve()
+	}
 	if t == nil || t.Dark {
 		return s.Dark.Resolve()
 	}
@@ -412,9 +427,49 @@ func (s Skin) Tokens(t *ui.Theme) Tokens {
 }
 
 var (
-	skins []Skin
-	byID  = map[string]Skin{}
+	skins    []Skin
+	byID     = map[string]Skin{}
+	watchers []func(onChange func()) func()
 )
+
+// AnyTransparentWindow reports whether any registered skin requests a
+// transparent host window surface.
+func AnyTransparentWindow() bool {
+	for _, s := range skins {
+		if s.WantsTransparentWindow {
+			return true
+		}
+	}
+	return false
+}
+
+// RegisterWatcher registers a live-update source for a skin package (such as
+// watching desktop theme files). The host starts all registered watchers with
+// Watch and invokes the returned stop function on shutdown.
+func RegisterWatcher(start func(onChange func()) func()) {
+	if start != nil {
+		watchers = append(watchers, start)
+	}
+}
+
+// Watch starts every registered skin watcher and returns a function that stops
+// all of them.
+func Watch(onChange func()) func() {
+	if onChange == nil || len(watchers) == 0 {
+		return func() {}
+	}
+	stops := make([]func(), 0, len(watchers))
+	for _, start := range watchers {
+		if stop := start(onChange); stop != nil {
+			stops = append(stops, stop)
+		}
+	}
+	return func() {
+		for _, stop := range stops {
+			stop()
+		}
+	}
+}
 
 // Register adds s to the skins the settings page offers. Skins register as
 // their packages load, so this is for an init: a view reads All instead.

@@ -261,8 +261,9 @@ type app struct {
 
 	settings        settings
 	systemFontScale float32 // last observed system TextScale, for settings display
+	stopSkinWatch   func()
 	stems           stemsState
-	settingsWin *mygo.Window
+	settingsWin     *mygo.Window
 	// settingsSection is the section the settings window shows.
 	settingsSection int64
 	// settingsBack says the phone is leaving a section for the list, so
@@ -421,8 +422,18 @@ func Run() error {
 			// apps with a sidebar place them.
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
 			Vibrancy:             mygo.VibrancySidebar,
+			Transparent:          a.windowTransparent(),
 			BackgroundColor:      a.shell().Window,
 			Content:              ui.View(a.view),
+		})
+		a.stopSkinWatch = skin.Watch(func() {
+			if a.win != nil {
+				a.win.Update(func() {
+					a.syncShellBackgrounds()
+					a.redraw()
+					a.invalidateSettings()
+				})
+			}
 		})
 		if !phone {
 			a.setMenu()
@@ -534,6 +545,10 @@ func Run() error {
 		}
 		if a.androidMedia != nil {
 			a.androidMedia.Close()
+		}
+		if a.stopSkinWatch != nil {
+			a.stopSkinWatch()
+			a.stopSkinWatch = nil
 		}
 		if a.notch != nil && a.notch.unwatch != nil {
 			a.notch.unwatch()

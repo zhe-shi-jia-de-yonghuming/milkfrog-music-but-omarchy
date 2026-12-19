@@ -77,6 +77,7 @@ func (a *app) openSettings() {
 		// The app's menu has nothing for this window: on Linux and
 		// Windows it stays out of sight until Alt shows it.
 		AutoHideMenuBar: true,
+		Transparent:     a.windowTransparent(),
 		BackgroundColor: a.shell().SettingsWindow,
 		Content:         ui.View(a.settingsView),
 	})
@@ -143,10 +144,14 @@ func (a *app) settingsView(c *ui.Context) {
 	a.applyAppFont(c)
 	a.applyAppFontScale(c)
 	t := *c.Theme()
-	p := a.paintTheme(&t)
+	p := a.paintThemeFor(c, &t)
 	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
-	c.Root().Background(p.BG)
+	if p.BG.A < 255 {
+		c.Root().Background(ui.Transparent)
+	} else {
+		c.Root().Background(p.BG)
+	}
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
 		if a.settingsWin != nil {
 			a.settingsWin.Close()
@@ -272,7 +277,11 @@ func (a *app) settingsLayout(c *ui.Context, p skin.Tokens) {
 		nav.Children(func() {
 			a.settingsNav(c, p)
 		})
-		ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
+		paneCol := ui.Column(c).Grow(1).FillHeight().MinWidth(0)
+		if p.BG.A < 255 {
+			paneCol.Background(p.BG)
+		}
+		paneCol.Children(func() {
 			id := a.settingsSectionKey()
 			// A section fades in a touch higher than where it lands, so
 			// picking one does not cut to a new page.

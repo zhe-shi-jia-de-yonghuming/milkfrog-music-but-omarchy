@@ -12,6 +12,7 @@ import (
 	// The MilkFrog skin registers itself as its package loads, and its id is
 	// the default both layouts start with.
 	"milkfrog-music/internal/skin/milk"
+	_ "milkfrog-music/internal/skin/omarchy"
 )
 
 // defaultSkin is the look both layouts show until the listener picks another:
@@ -91,7 +92,7 @@ func (a *app) env(c *ui.Context) *skin.Env {
 	s := a.skinOf()
 	e := &skin.Env{
 		Context:        c,
-		Tokens:         a.tokens(c.Theme()),
+		Tokens:         a.palette(c),
 		Type:           s.Type,
 		Shape:          s.Shape,
 		Motion:         s.Motion,
@@ -237,15 +238,58 @@ func (a *app) tokens(t *ui.Theme) skin.Tokens {
 	return tok
 }
 
+// windowTransparent reports whether desktop windows on this platform are
+// created with an RGBA alpha channel for translucent skins.
+func (a *app) windowTransparent() bool {
+	return !phone && runtime.GOOS == "linux" && skin.AnyTransparentWindow()
+}
+
+// opaqueSurfaces removes alpha from page/sidebar/sheet surfaces when the host
+// window has no alpha channel or the desktop asks to reduce transparency.
+func opaqueSurfaces(tok skin.Tokens) skin.Tokens {
+	if tok.BG.A > 0 {
+		tok.BG.A = 255
+	}
+	if tok.Roles.Surface.A > 0 {
+		tok.Roles.Surface.A = 255
+	}
+	if tok.Sidebar.A > 0 {
+		tok.Sidebar.A = 255
+	}
+	if tok.Roles.SurfaceVariant.A > 0 {
+		tok.Roles.SurfaceVariant.A = 255
+	}
+	if tok.Sheet.A > 0 {
+		tok.Sheet.A = 255
+	}
+	return tok.Resolve()
+}
+
+// tokensFor returns the chosen skin's resolved tokens for c, keeping surfaces
+// opaque whenever the window lacks an alpha channel or reduced transparency is active.
+func (a *app) tokensFor(c *ui.Context, t *ui.Theme) skin.Tokens {
+	tok := a.tokens(t)
+	if !a.windowTransparent() || (c != nil && c.Preferences().ReduceTransparency) {
+		tok = opaqueSurfaces(tok)
+	}
+	return tok
+}
+
 // palette is the chosen skin's tokens in c's appearance: what a view reads
 // instead of holding colors between frames.
-func (a *app) palette(c *ui.Context) skin.Tokens { return a.tokens(c.Theme()) }
+func (a *app) palette(c *ui.Context) skin.Tokens { return a.tokensFor(c, c.Theme()) }
 
 // paintTheme puts the chosen skin on t, every surface or only the accent,
 // and returns the tokens the views read.
 func (a *app) paintTheme(t *ui.Theme) skin.Tokens {
+	return a.paintThemeFor(nil, t)
+}
+
+// paintThemeFor puts the chosen skin on t for context c (respecting window
+// transparency and ReduceTransparency) and returns the resolved tokens.
+func (a *app) paintThemeFor(c *ui.Context, t *ui.Theme) skin.Tokens {
 	s := a.skinOf()
-	tok := a.tokens(t)
+	tok := a.tokensFor(c, t)
 	if phone || !s.KeepsMaterial {
 		tok.Apply(t)
 	} else {

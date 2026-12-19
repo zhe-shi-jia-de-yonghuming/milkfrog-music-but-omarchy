@@ -20,7 +20,7 @@ func (a *app) view(c *ui.Context) {
 	a.applyAppFont(c)
 	a.applyAppFontScale(c)
 	t := *c.Theme()
-	p := a.paintTheme(&t)
+	p := a.paintThemeFor(c, &t)
 	a.applyAbilitiesFont(c, &t)
 	c.SetTheme(&t)
 
@@ -72,7 +72,7 @@ func (a *app) view(c *ui.Context) {
 		return
 	}
 
-	if c.Vibrancy() && !a.skinOf().PaintsSurfaces() {
+	if (c.Vibrancy() && !a.skinOf().PaintsSurfaces()) || p.BG.A < 255 {
 		c.Root().Background(ui.Transparent)
 	} else {
 		c.Root().Background(p.BG)

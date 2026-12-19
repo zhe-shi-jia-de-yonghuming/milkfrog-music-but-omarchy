@@ -9,6 +9,7 @@ import (
 	"milkfrog-music/internal/skin"
 	"milkfrog-music/internal/skin/classic"
 	_ "milkfrog-music/internal/skin/milk"
+	_ "milkfrog-music/internal/skin/omarchy"
 )
 
 // Every skin's words stay legible on its own surfaces, in both appearances:

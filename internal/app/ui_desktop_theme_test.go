@@ -16,6 +16,7 @@ import (
 
 	"milkfrog-music/internal/netease"
 	"milkfrog-music/internal/skin"
+	"milkfrog-music/internal/skin/omarchy"
 )
 
 // Changing the desktop skin recolors both windows and persists without touching the phone or playback.
@@ -255,4 +256,153 @@ func TestDesktopMilkFrames(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Selecting the Omarchy skin applies its palette, persists it, and honors ReduceTransparency.
+func TestOmarchySkinSelectionAndReduceTransparency(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.DesktopTheme = "milk"
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	var got ui.Theme
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		a.settingsView(c)
+		got = *c.Theme()
+	}, 760, 720, ui.TesterOptions{Dark: true})
+	tt.Frame()
+	if err := tt.Click("Omarchy主题"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if saved := loadSettingsFile(a.settings.path); saved.DesktopTheme != "omarchy" {
+		t.Fatalf("saved DesktopTheme = %q, want omarchy", saved.DesktopTheme)
+	}
+	want := skin.Lookup("omarchy").Tokens(ui.DarkTheme())
+	if got.Accent != want.Accent || got.Text != want.Text {
+		t.Fatalf("theme accent/text = %v/%v, want %v/%v", got.Accent, got.Text, want.Accent, want.Text)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	tt.Frame()
+	if got.Background.A != 255 {
+		t.Fatalf("ReduceTransparency left translucent background alpha %d", got.Background.A)
+	}
+}
+
+// Render Omarchy theme switching and font-size scaling frames for README visual review.
+func TestOmarchyReadmeFrames(t *testing.T) {
+	dir := os.Getenv("NM_FRAMES")
+	if dir == "" {
+		t.Skip("set NM_FRAMES for visual review")
+	}
+	save := func(name string, img image.Image) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = png.Encode(f, img)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	withTheme := func(colorsTOML string, fn func()) {
+		root := t.TempDir()
+		themeDir := filepath.Join(root, "current", "theme")
+		togglesDir := filepath.Join(root, "toggles", "hypr")
+		if err := os.MkdirAll(themeDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(togglesDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(themeDir, "colors.toml"), []byte(colorsTOML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		defer omarchy.UsePathsForTest(filepath.Join(root, "current"), togglesDir)()
+		fn()
+	}
+
+	everforest := `mode = "dark"
+accent = "#7fbbb3"
+selection = "#3d484d"
+muted = "#475258"
+background = "#2d353b"
+dark_background = "#21272c"
+darker_background = "#181d20"
+lighter_background = "#343f44"
+foreground = "#d3c6aa"
+dark_foreground = "#4f585e"
+light_foreground = "#9da9a0"
+red = "#e67e80"
+yellow = "#dbbc7f"
+orange = "#e09d7f"
+green = "#a7c080"
+blue = "#7fbbb3"
+`
+	catppuccinLatte := `mode = "light"
+accent = "#1e66f5"
+selection = "#ccd0da"
+muted = "#acb0be"
+background = "#eff1f5"
+dark_background = "#e3e4e8"
+darker_background = "#d7d8dc"
+lighter_background = "#dce0e8"
+foreground = "#4c4f69"
+dark_foreground = "#9ca0b0"
+light_foreground = "#5c5f77"
+red = "#d20f39"
+yellow = "#df8e1d"
+orange = "#d84e2b"
+green = "#40a02b"
+blue = "#1e66f5"
+`
+
+	withTheme(everforest, func() {
+		a := phoneArtwork()
+		a.settings.DesktopTheme = omarchy.ID
+		tt := ui.NewTesterWith(a.view, 1180, 760, ui.TesterOptions{Dark: true})
+		tt.Advance(time.Second)
+		tt.Frame()
+		save("omarchy-everforest-raw.png", tt.Image())
+
+		s := newTestApp()
+		s.settings = defaultSettings()
+		s.settings.DesktopTheme = omarchy.ID
+		s.settingsSection = settingsAppearance
+		stt := ui.NewTesterWith(s.settingsView, 760, 560, ui.TesterOptions{Dark: true})
+		stt.Frame()
+		save("omarchy-settings-appearance-raw.png", stt.Image())
+
+		for _, tc := range []struct {
+			file      string
+			textScale float32
+			fontScale float64
+		}{
+			{"font-size-100-raw.png", 1, 0},
+			{"font-size-136-raw.png", 1.3636, 0},
+			{"font-size-150-raw.png", 1, 1.5},
+		} {
+			fa := newTestApp()
+			fa.settings = defaultSettings()
+			fa.settings.DesktopTheme = omarchy.ID
+			fa.settings.FontScale = tc.fontScale
+			fa.settingsSection = settingsFont
+			ftt := ui.NewTesterWith(fa.settingsView, 760, 520, ui.TesterOptions{
+				Dark:        true,
+				Preferences: ui.Preferences{TextScale: tc.textScale},
+			})
+			ftt.Frame()
+			save(tc.file, ftt.Image())
+		}
+	})
+
+	withTheme(catppuccinLatte, func() {
+		a := phoneArtwork()
+		a.settings.DesktopTheme = omarchy.ID
+		tt := ui.NewTesterWith(a.view, 1180, 760, ui.TesterOptions{Dark: false})
+		tt.Advance(time.Second)
+		tt.Frame()
+		save("omarchy-catppuccin-latte-raw.png", tt.Image())
+	})
 }
